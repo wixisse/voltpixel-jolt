@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.voltpixel.joltpixel",
+  "name": "Volt Pixel",
+  "version": "0.3.0",
+  "author": "Othmane Wadi",
+  "license": "MIT",
+  "description": "Battery and energy monitor in the bar with a pixel art readout: level, charging, power draw, runtime, drain rate, voltage, temperature, health, cycles, CPU load per core with frequency and temperature, memory, and the processes using the most energy.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Volt Pixel",
+    "description": "A five-cell battery in the bar; click for the pixel energy readout with process impact and load history.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "aliases": [
+      "battery",
+      "energy",
+      "power",
+      "joltpixel"
+    ],
+    "defaults": {
+      "showPercentage": true,
+      "showGraph": true,
+      "refreshSeconds": 6
+    },
+    "schema": [
+      {
+        "key": "showPercentage",
+        "type": "boolean",
+        "label": "Show percentage in the bar",
+        "description": "The level next to the battery mark.",
+        "defaultValue": true
+      },
+      {
+        "key": "showGraph",
+        "type": "boolean",
+        "label": "Show load history",
+        "description": "The pixel graph of the last 40 samples in the panel.",
+        "defaultValue": true
+      },
+      {
+        "key": "refreshSeconds",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "description": "How often the panel re-reads the processes while it is open.",
+        "min": 2,
+        "max": 60,
+        "step": 1,
+        "defaultValue": 6
+      }
+    ]
+  }
+}
