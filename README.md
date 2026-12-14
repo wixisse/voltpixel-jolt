@@ -45,8 +45,9 @@ omarchy plugin remove io.github.voltpixel.joltpixel
 - Memory use, load history graph and the processes with the biggest energy
   impact.
 - Power-profile switching between saver, balanced and performance.
-- Values ease toward each new sample and flash to the accent colour when fresh
-  data lands, so the panel reads as live without constant blinking.
+- Values stream while the panel is open — core stats roughly once a second and
+  the process list on the configurable interval — easing toward each new
+  reading instead of jumping on a slow timer.
 
 ## Requirements
 

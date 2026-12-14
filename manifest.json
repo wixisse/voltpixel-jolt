@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.voltpixel.joltpixel",
   "name": "Volt Pixel",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Othmane Wadi",
   "license": "MIT",
   "description": "Battery and energy monitor in the bar with a pixel art readout: level, charging, power draw, runtime, drain rate, voltage, temperature, health, cycles, CPU load per core with frequency and temperature, memory, and the processes using the most energy.",
@@ -27,7 +27,7 @@
     "defaults": {
       "showPercentage": true,
       "showGraph": true,
-      "refreshSeconds": 6
+      "refreshSeconds": 2
     },
     "schema": [
       {
@@ -47,12 +47,12 @@
       {
         "key": "refreshSeconds",
         "type": "integer",
-        "label": "Refresh interval (seconds)",
-        "description": "How often the panel re-reads the processes while it is open.",
+        "label": "Process refresh interval (seconds)",
+        "description": "How often the process list refreshes while the panel is open. Core stats stream about once a second.",
         "min": 2,
         "max": 60,
         "step": 1,
-        "defaultValue": 6
+        "defaultValue": 2
       }
     ]
   }

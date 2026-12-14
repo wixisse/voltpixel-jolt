@@ -33,7 +33,7 @@ Panel {
 
   readonly property bool showPercentage: setting("showPercentage", true) === true
   readonly property bool showGraph: setting("showGraph", true) === true
-  readonly property int refreshSeconds: Math.max(2, Number(setting("refreshSeconds", 6)) || 6)
+  readonly property int refreshSeconds: Math.max(2, Number(setting("refreshSeconds", 2)) || 2)
 
   // ---- state -------------------------------------------------------------
 
@@ -60,10 +60,6 @@ Panel {
   property real fiveShown: 0
   property real fifteenShown: 0
   property real samplingPulse: 1
-  property real livePulse: 1
-  property real tickPulse: 1
-  property int dataTick: 0
-  property color statColor: root.popupText
 
   Behavior on loadShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
   Behavior on memoryShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
@@ -79,40 +75,6 @@ Panel {
     loops: Animation.Infinite
     NumberAnimation { from: 0.35; to: 1; duration: 600; easing.type: Easing.InOutQuad }
     NumberAnimation { from: 1; to: 0.35; duration: 600; easing.type: Easing.InOutQuad }
-  }
-
-  // The live dot keeps blinking between samples; the tick flash fires when a
-  // new snapshot lands so the values visibly update instead of creeping.
-  SequentialAnimation on livePulse {
-    running: true
-    loops: Animation.Infinite
-    NumberAnimation { from: 1; to: 0.25; duration: 700; easing.type: Easing.InOutQuad }
-    NumberAnimation { from: 0.25; to: 1; duration: 700; easing.type: Easing.InOutQuad }
-  }
-
-  NumberAnimation {
-    id: tickFlash
-    target: root
-    property: "tickPulse"
-    from: 0.35
-    to: 1
-    duration: 480
-    easing.type: Easing.OutCubic
-  }
-
-  Timer {
-    id: statFlash
-    interval: 300
-    repeat: false
-    onTriggered: root.statColor = root.popupText
-  }
-
-  Behavior on statColor { ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
-
-  onDataTickChanged: {
-    tickFlash.restart()
-    root.statColor = root.accent
-    statFlash.restart()
   }
 
   readonly property int historyLength: 24
@@ -192,9 +154,11 @@ Panel {
   }
 
   function refresh() {
-    if (engine.running) return
+    if (!root.opened) return
     busy = true
-    engine.running = true
+    engineError = ""
+    engine.running = false
+    engineRestart.start()
   }
 
   function ingest(text) {
@@ -203,13 +167,16 @@ Panel {
       parsed = JSON.parse(String(text || ""))
     } catch (error) {
       engineError = "ENGINE"
+      busy = false
       return
     }
     if (!parsed || parsed.error) {
       engineError = "ENGINE"
+      busy = false
       return
     }
     engineError = ""
+    busy = false
     snapshot = parsed
     var sample = Math.min(100, Math.max(0, Number(parsed.cpu && parsed.cpu.percent) || 0))
     root.loadShown = sample
@@ -230,21 +197,19 @@ Panel {
       while (next.length > historyLength) next.shift()
     }
     history = next
-
-    // Cue that fresh numbers arrived: the stats flash to the accent colour and
-    // fade back while the whole row eases up from a dim state.
-    root.dataTick += 1
   }
 
-  onOpenedChanged: if (opened) {
-    refresh()
-    readProfile()
+  onOpenedChanged: {
+    if (opened) {
+      refresh()
+      readProfile()
+    } else {
+      engine.running = false
+      busy = false
+    }
   }
 
-  Component.onCompleted: {
-    refresh()
-    readProfile()
-  }
+  Component.onCompleted: readProfile()
 
   // ---- bar ---------------------------------------------------------------
 
@@ -387,7 +352,9 @@ Panel {
                 Layout.alignment: Qt.AlignVCenter
                 radius: 0
                 color: root.accent
-                opacity: root.livePulse
+                opacity: root.busy ? 0.35 : 1
+
+                Behavior on opacity { NumberAnimation { duration: 200 } }
               }
 
               Text {
@@ -439,7 +406,6 @@ Panel {
       RowLayout {
         Layout.fillWidth: true
         spacing: Style.space(14)
-        opacity: root.tickPulse
 
         Repeater {
           model: [
@@ -474,7 +440,7 @@ Panel {
                   ? Math.round(root.tempShown) + "C" : "-"
                 return root.drainShown > 0 ? root.drainShown.toFixed(1) + "%/H" : "-"
               }
-              color: root.statColor
+              color: root.popupText
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
               font.bold: true
@@ -639,10 +605,6 @@ Panel {
             required property var modelData
             Layout.fillWidth: true
             spacing: Style.space(6)
-            opacity: 0
-            Component.onCompleted: opacity = 1
-
-            Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
 
             Rectangle {
               Layout.preferredWidth: 5
@@ -785,17 +747,39 @@ Panel {
   Process {
     id: engine
 
-    command: [root.enginePath]
+    // Stream a snapshot roughly every second while the panel is open; the
+    // process list is refreshed on the slower refreshSeconds cadence.
+    command: [root.enginePath, "--watch", "--interval=1",
+      "--process-interval=" + root.refreshSeconds]
 
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: root.ingest(text)
+    stdout: SplitParser {
+      onRead: function (line) { root.ingest(line) }
     }
 
     onExited: function (code) {
       root.busy = false
-      if (code !== 0 && root.engineError === "") root.engineError = "ENGINE"
+      // SIGTERM/SIGINT mean we stopped the stream ourselves (panel closed or
+      // restarting), not that the engine failed.
+      if (root.opened && code !== 0 && code !== 15 && code !== 143
+          && root.engineError === "") root.engineError = "ENGINE"
     }
+  }
+
+  // Restarting is a stop followed by a start; let the old process wind down
+  // before starting the replacement.
+  Timer {
+    id: engineRestart
+    interval: 120
+    repeat: false
+    onTriggered: if (root.opened) engine.running = true
+  }
+
+  // A crashed stream comes back on its own while the panel is still open.
+  Timer {
+    interval: 2000
+    running: root.opened && !engine.running && root.engineError !== ""
+    repeat: false
+    onTriggered: if (root.opened) engine.running = true
   }
 
   Process {
@@ -815,14 +799,5 @@ Panel {
     command: ["omarchy-powerprofiles-set", "autodetect", "balanced"]
 
     onExited: root.readProfile()
-  }
-
-  // Sampling only while the panel is on screen: a snapshot reads every process
-  // in /proc twice, and nobody needs that history while the panel is closed.
-  Timer {
-    interval: root.refreshSeconds * 1000
-    running: root.opened
-    repeat: true
-    onTriggered: root.refresh()
   }
 }

@@ -8,7 +8,8 @@ temperature and load averages; memory use; and the processes with the biggest
 energy impact.
 
 Everything is read from /sys and /proc, so it needs no dependencies and never
-touches the network. `--watch` keeps printing a snapshot every N seconds.
+touches the network. `--watch` keeps printing a snapshot every N seconds and
+`--process-interval` throttles the more expensive /proc process scan.
 """
 
 import glob
@@ -478,9 +479,14 @@ def read_memory():
     }
 
 
-def snapshot():
+def snapshot(processes=None, scan_processes=True):
     first_total, first_cores = cpu_snapshot()
-    processes = read_processes()
+    if scan_processes:
+        processes = read_processes()
+    else:
+        # Keep the CPU sampling window the same when the process list is
+        # skipped, so load readings stay comparable between ticks.
+        time.sleep(SAMPLE_SECONDS)
     second_total, second_cores = cpu_snapshot()
 
     per_core = [round(busy_percent(first_cores[i] if i < len(first_cores) else None,
@@ -512,15 +518,30 @@ def snapshot():
 def main():
     watch = "--watch" in sys.argv
     interval = 5
+    process_interval = 3
     for arg in sys.argv[1:]:
         if arg.startswith("--interval="):
             try:
                 interval = max(1, int(arg.split("=", 1)[1]))
             except ValueError:
                 interval = 5
+        elif arg.startswith("--process-interval="):
+            try:
+                process_interval = max(1, int(arg.split("=", 1)[1]))
+            except ValueError:
+                process_interval = 3
+
+    processes = []
+    last_process_scan = 0.0
     while True:
         try:
-            sys.stdout.write(json.dumps(snapshot()) + "\n")
+            now = time.monotonic()
+            scan_processes = (now - last_process_scan) >= process_interval
+            if scan_processes:
+                last_process_scan = now
+            data = snapshot(processes, scan_processes)
+            processes = data.get("processes", processes)
+            sys.stdout.write(json.dumps(data) + "\n")
             sys.stdout.flush()
         except Exception as error:  # never leave the widget without data
             sys.stdout.write(json.dumps({"error": str(error)}) + "\n")
