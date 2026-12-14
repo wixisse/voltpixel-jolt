@@ -105,7 +105,7 @@ Item {
     loops: Animation.Infinite
     from: 0
     to: root.cells - 0.01
-    duration: 1200
+    duration: 1150
     easing.type: Easing.Linear
   }
 }

@@ -60,6 +60,10 @@ Panel {
   property real fiveShown: 0
   property real fifteenShown: 0
   property real samplingPulse: 1
+  property real livePulse: 1
+  property real tickPulse: 1
+  property int dataTick: 0
+  property color statColor: root.popupText
 
   Behavior on loadShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
   Behavior on memoryShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
@@ -75,6 +79,40 @@ Panel {
     loops: Animation.Infinite
     NumberAnimation { from: 0.35; to: 1; duration: 600; easing.type: Easing.InOutQuad }
     NumberAnimation { from: 1; to: 0.35; duration: 600; easing.type: Easing.InOutQuad }
+  }
+
+  // The live dot keeps blinking between samples; the tick flash fires when a
+  // new snapshot lands so the values visibly update instead of creeping.
+  SequentialAnimation on livePulse {
+    running: true
+    loops: Animation.Infinite
+    NumberAnimation { from: 1; to: 0.25; duration: 700; easing.type: Easing.InOutQuad }
+    NumberAnimation { from: 0.25; to: 1; duration: 700; easing.type: Easing.InOutQuad }
+  }
+
+  NumberAnimation {
+    id: tickFlash
+    target: root
+    property: "tickPulse"
+    from: 0.35
+    to: 1
+    duration: 480
+    easing.type: Easing.OutCubic
+  }
+
+  Timer {
+    id: statFlash
+    interval: 300
+    repeat: false
+    onTriggered: root.statColor = root.popupText
+  }
+
+  Behavior on statColor { ColorAnimation { duration: 280; easing.type: Easing.OutCubic } }
+
+  onDataTickChanged: {
+    tickFlash.restart()
+    root.statColor = root.accent
+    statFlash.restart()
   }
 
   readonly property int historyLength: 24
@@ -192,6 +230,10 @@ Panel {
       while (next.length > historyLength) next.shift()
     }
     history = next
+
+    // Cue that fresh numbers arrived: the stats flash to the accent colour and
+    // fade back while the whole row eases up from a dim state.
+    root.dataTick += 1
   }
 
   onOpenedChanged: if (opened) {
@@ -339,6 +381,15 @@ Panel {
               Layout.fillWidth: true
               spacing: Style.space(8)
 
+              Rectangle {
+                Layout.preferredWidth: 6
+                Layout.preferredHeight: 6
+                Layout.alignment: Qt.AlignVCenter
+                radius: 0
+                color: root.accent
+                opacity: root.livePulse
+              }
+
               Text {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
@@ -388,6 +439,7 @@ Panel {
       RowLayout {
         Layout.fillWidth: true
         spacing: Style.space(14)
+        opacity: root.tickPulse
 
         Repeater {
           model: [
@@ -422,7 +474,7 @@ Panel {
                   ? Math.round(root.tempShown) + "C" : "-"
                 return root.drainShown > 0 ? root.drainShown.toFixed(1) + "%/H" : "-"
               }
-              color: root.popupText
+              color: root.statColor
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
               font.bold: true
@@ -587,6 +639,10 @@ Panel {
             required property var modelData
             Layout.fillWidth: true
             spacing: Style.space(6)
+            opacity: 0
+            Component.onCompleted: opacity = 1
+
+            Behavior on opacity { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
 
             Rectangle {
               Layout.preferredWidth: 5
@@ -622,6 +678,8 @@ Panel {
                 height: parent.height
                 radius: 0
                 color: root.accent
+
+                Behavior on width { NumberAnimation { duration: 480; easing.type: Easing.OutCubic } }
               }
             }
 

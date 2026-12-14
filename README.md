@@ -1,0 +1,71 @@
+# Volt Pixel — battery and energy monitor for Omarchy
+
+A pixel-art battery mark for the [Omarchy](https://omarchy.org) bar and a full
+energy readout behind it: level, charging, power draw, runtime, drain rate,
+voltage, temperature, health, cycles, CPU load per core, memory, load history
+and the processes using the most energy.
+
+![Volt Pixel panel](docs/preview.png)
+
+## Install
+
+One line, using Omarchy's own plugin manager:
+
+```bash
+omarchy plugin add https://github.com/wixisse/voltpixel-jolt.git --enable
+```
+
+Or fully non-interactive (accepts the trust prompt and uses the default
+`right` bar section):
+
+```bash
+omarchy plugin add https://github.com/wixisse/voltpixel-jolt.git --enable --yes
+```
+
+Prefer a curl installer? It runs the same command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wixisse/voltpixel-jolt/main/install.sh | bash
+```
+
+## Update and remove
+
+```bash
+omarchy plugin update io.github.voltpixel.joltpixel
+omarchy plugin remove io.github.voltpixel.joltpixel
+```
+
+## What it does
+
+- Four-cell battery in the bar with the level beside it: green, amber, orange
+  and the theme's urgent colour as the charge drops.
+- Click the widget for the pixel readout: voltage, cycles, health, power draw,
+  runtime estimate and drain rate.
+- CPU per-core meter with frequency, package temperature and load averages.
+- Memory use, load history graph and the processes with the biggest energy
+  impact.
+- Power-profile switching between saver, balanced and performance.
+- Values ease toward each new sample and flash to the accent colour when fresh
+  data lands, so the panel reads as live without constant blinking.
+
+## Requirements
+
+- Omarchy with the shell plugin system (`omarchy plugin ...`).
+- `python3` for the sampler in `bin/jolt-engine`. Everything is read from
+  `/sys` and `/proc`; there is no network access. If the laptop firmware hides
+  `current_now`/`power_now`, the engine falls back to UPower's energy rate.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `BarWidget.qml` | Bar widget, popup and live stats |
+| `BarBattery.qml` | Animated battery mark in the bar |
+| `PixelBattery.qml` | Battery gauge in the popup |
+| `CoreBars.qml` | Per-core CPU meter |
+| `PixelGraph.qml` | Load-history graph |
+| `bin/jolt-engine` | JSON snapshot sampler |
+
+## License
+
+MIT

@@ -14,6 +14,8 @@ touches the network. `--watch` keeps printing a snapshot every N seconds.
 import glob
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 
@@ -101,6 +103,56 @@ def battery_temperature(path):
             value = as_float(read_text(sensor))
             if value is not None:
                 return round(value / 1000.0, 1)
+    return None
+
+
+def parse_upower_time(text):
+    """Turn UPower's '1.5 hours' / '35.0 minutes' into hours."""
+    hours = 0.0
+    found = False
+    for pattern, scale in ((r"([0-9]+(?:\.[0-9]+)?)\s*hour", 1.0),
+                           (r"([0-9]+(?:\.[0-9]+)?)\s*minute", 1.0 / 60.0),
+                           (r"([0-9]+(?:\.[0-9]+)?)\s*second", 1.0 / 3600.0)):
+        match = re.search(pattern, text or "")
+        if match:
+            hours += float(match.group(1)) * scale
+            found = True
+    return hours if found else None
+
+
+def upower_battery():
+    """Power rate from UPower for firmware that hides sysfs current/power.
+
+    Some laptop ECs (HP in particular) return ENODEV for current_now and
+    power_now even though UPower tracks the rate itself, so use UPower as a
+    last-resort fallback when sysfs has no reading.
+    """
+    try:
+        devices = subprocess.run(["upower", "-e"], capture_output=True,
+                                 text=True, timeout=1.5).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for device in devices:
+        if "battery" not in device:
+            continue
+        try:
+            info = subprocess.run(["upower", "-i", device], capture_output=True,
+                                  text=True, timeout=1.5).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        rate = None
+        hours = None
+        for line in info.splitlines():
+            key, _, value = line.strip().partition(":")
+            value = value.strip()
+            if key == "energy-rate" and value:
+                parsed = as_float(value.split()[0])
+                if parsed and parsed > 0:
+                    rate = parsed
+            elif key in ("time to empty", "time to full") and value:
+                hours = parse_upower_time(value)
+        if rate is not None:
+            return {"watts": rate, "hours": hours}
     return None
 
 
@@ -199,6 +251,17 @@ def read_battery():
         if temperature is None:
             temperature = battery_temperature(path)
 
+    # Firmware that hides current_now/power_now can still report the rate via
+    # UPower; fall back to it so power draw and runtime are not stuck at zero.
+    upower_hours = None
+    if watts <= 0.01:
+        fallback = upower_battery()
+        if fallback:
+            watts = fallback["watts"]
+            upower_hours = fallback["hours"]
+    if amps <= 0.0 and volts > 0 and watts > 0:
+        amps = watts / volts
+
     hours_left = None
     hours_to_full = None
     drain_per_hour = None
@@ -211,6 +274,11 @@ def read_battery():
                 hours_left = energy / watts
             if energy_full > 0:
                 drain_per_hour = watts / energy_full * 100.0
+    if upower_hours:
+        if charging and hours_to_full is None:
+            hours_to_full = upower_hours
+        elif not charging and hours_left is None:
+            hours_left = upower_hours
 
     health = None
     if energy_design > 0 and energy_full > 0:
