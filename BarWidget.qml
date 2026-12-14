@@ -45,6 +45,38 @@ Panel {
   property string batteryStatus: ""
   property string activeProfile: ""
 
+  // ---- animated readouts ------------------------------------------------
+  //
+  // Every stat gets a display value with a Behavior, so a new sample eases in
+  // instead of snapping. Text bindings read these values, which keeps the panel
+  // feeling live without rebuilding any delegates.
+
+  property real loadShown: 0
+  property real memoryShown: 0
+  property real tempShown: 0
+  property real freqShown: 0
+  property real drainShown: 0
+  property real oneShown: 0
+  property real fiveShown: 0
+  property real fifteenShown: 0
+  property real samplingPulse: 1
+
+  Behavior on loadShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+  Behavior on memoryShown { NumberAnimation { duration: 420; easing.type: Easing.OutCubic } }
+  Behavior on tempShown { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+  Behavior on freqShown { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+  Behavior on drainShown { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+  Behavior on oneShown { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
+  Behavior on fiveShown { NumberAnimation { duration: 550; easing.type: Easing.OutCubic } }
+  Behavior on fifteenShown { NumberAnimation { duration: 600; easing.type: Easing.OutCubic } }
+
+  SequentialAnimation on samplingPulse {
+    running: root.busy
+    loops: Animation.Infinite
+    NumberAnimation { from: 0.35; to: 1; duration: 600; easing.type: Easing.InOutQuad }
+    NumberAnimation { from: 1; to: 0.35; duration: 600; easing.type: Easing.InOutQuad }
+  }
+
   readonly property int historyLength: 24
 
   readonly property var battery: snapshot.battery || ({})
@@ -57,6 +89,14 @@ Panel {
   readonly property int percent: capacity > 0 ? capacity : Math.round(Number(battery.percent) || 0)
   readonly property bool critical: percent <= 10 && !charging
   readonly property color levelColor: percent <= 15 ? danger : foreground
+  // Battery gauges stay legible in every theme: green when healthy, amber as
+  // it drops, orange near empty, the theme's urgent colour when critical.
+  readonly property color levelTint: {
+    if (root.percent <= 15) return root.danger
+    if (root.percent <= 35) return "#e8a15a"
+    if (root.percent <= 65) return "#d8b268"
+    return "#8bc06a"
+  }
   readonly property real cpuPercent: Number(cpu.percent) || 0
   readonly property real memoryPercent: Number(memory.percent) || 0
   readonly property string cpuTemperature: Number(cpu.temperature) > 0
@@ -73,17 +113,15 @@ Panel {
   }
   readonly property string drainText: Number(battery.drain_per_hour) > 0
     ? Number(battery.drain_per_hour).toFixed(1) + "%/H" : "-"
-  readonly property string loadText: {
-    function one(value) { return Number(value || 0).toFixed(1) }
-    return one(cpu.one) + "  " + one(cpu.five) + "  " + one(cpu.fifteen)
-  }
+  readonly property string loadText: root.oneShown.toFixed(1) + "  " + root.fiveShown.toFixed(1)
+    + "  " + root.fifteenShown.toFixed(1)
   readonly property real graphCeiling: {
     var peak = 0
     for (var i = 0; i < history.length; i++) peak = Math.max(peak, Number(history[i]) || 0)
     return Math.min(100, Math.max(20, peak))
   }
   readonly property string enginePath: decodeURIComponent(
-    String(Qt.resolvedUrl("bin/joltpixel-engine")).replace(/^file:\/\//, ""))
+    String(Qt.resolvedUrl("bin/jolt-engine")).replace(/^file:\/\//, ""))
 
   readonly property string profileLabel: {
     if (activeProfile === "power-saver") return "SAVER"
@@ -136,6 +174,14 @@ Panel {
     engineError = ""
     snapshot = parsed
     var sample = Math.min(100, Math.max(0, Number(parsed.cpu && parsed.cpu.percent) || 0))
+    root.loadShown = sample
+    root.memoryShown = Number(parsed.memory && parsed.memory.used) || 0
+    root.tempShown = Number(parsed.cpu && parsed.cpu.temperature) || 0
+    root.freqShown = Number(parsed.cpu && parsed.cpu.freq_mhz) || 0
+    root.drainShown = Number(parsed.battery && parsed.battery.drain_per_hour) || 0
+    root.oneShown = Number(parsed.cpu && parsed.cpu.one) || 0
+    root.fiveShown = Number(parsed.cpu && parsed.cpu.five) || 0
+    root.fifteenShown = Number(parsed.cpu && parsed.cpu.fifteen) || 0
     var next = history.slice()
     if (next.length === 0) {
       // Start the graph at the current reading rather than with an empty strip
@@ -201,6 +247,21 @@ Panel {
     columns: root.vertical ? 1 : 2
     spacing: Style.space(5)
 
+    Text {
+      visible: root.showPercentage
+      width: visible ? implicitWidth : 0
+      height: 16
+      verticalAlignment: Text.AlignVCenter
+      textFormat: Text.PlainText
+      text: root.percent + "%"
+      color: root.levelTint
+      font.family: root.fontFamily
+      font.pixelSize: Style.bar.iconFont
+      renderType: Text.NativeRendering
+
+      Behavior on color { ColorAnimation { duration: 260 } }
+    }
+
     Item {
       width: 36
       height: 16
@@ -214,19 +275,6 @@ Panel {
         accent: root.accent
         warning: root.danger
       }
-    }
-
-    Text {
-      visible: root.showPercentage
-      width: visible ? implicitWidth : 0
-      height: 16
-      verticalAlignment: Text.AlignVCenter
-      textFormat: Text.PlainText
-      text: root.percent + "%"
-      color: root.levelColor
-      font.family: root.fontFamily
-      font.pixelSize: Style.bar.iconFont
-      renderType: Text.NativeRendering
     }
   }
 
@@ -266,7 +314,7 @@ Panel {
           PixelText {
             text: root.percent + "%"
             pixelSize: 5
-            color: root.levelColor
+            color: root.levelTint
             Layout.alignment: Qt.AlignVCenter
           }
 
@@ -279,6 +327,7 @@ Panel {
               Layout.preferredHeight: 21
               percent: root.percent
               charging: root.charging
+              critical: root.critical
               cells: 8
               unit: 3
               foreground: root.popupText
@@ -342,15 +391,15 @@ Panel {
 
         Repeater {
           model: [
-            { label: "LOAD", value: Math.round(root.cpuPercent) + "%" },
-            { label: "MEMORY", value: root.memory.used
-                ? root.memory.used + "/" + root.memory.total + "G" : "-" },
-            { label: "CPU TEMP", value: root.cpuTemperature },
-            { label: "DRAIN", value: root.drainText }
+            { label: "LOAD" },
+            { label: "MEMORY" },
+            { label: "CPU TEMP" },
+            { label: "DRAIN" }
           ]
 
           ColumnLayout {
             required property var modelData
+            required property int index
             Layout.fillWidth: true
             spacing: 1
 
@@ -365,7 +414,14 @@ Panel {
             }
             Text {
               textFormat: Text.PlainText
-              text: modelData.value
+              text: {
+                if (index === 0) return Math.round(root.loadShown) + "%"
+                if (index === 1) return root.memoryShown > 0
+                  ? root.memoryShown.toFixed(1) + "/" + root.memory.total + "G" : "-"
+                if (index === 2) return root.tempShown > 0
+                  ? Math.round(root.tempShown) + "C" : "-"
+                return root.drainShown > 0 ? root.drainShown.toFixed(1) + "%/H" : "-"
+              }
               color: root.popupText
               font.family: root.fontFamily
               font.pixelSize: Style.font.body
@@ -426,7 +482,8 @@ Panel {
 
         Text {
           textFormat: Text.PlainText
-          text: root.cpuFrequency + "  -  " + root.cpuTemperature
+          text: (root.freqShown > 0 ? (root.freqShown / 1000).toFixed(1) + "GHZ" : "-")
+            + "  -  " + (root.tempShown > 0 ? Math.round(root.tempShown) + "C" : "-")
           color: root.popupDim
           font.family: root.fontFamily
           font.pixelSize: Style.font.caption
@@ -511,6 +568,7 @@ Panel {
         Layout.fillWidth: true
         textFormat: Text.PlainText
         text: root.busy ? "SAMPLING..." : "NO PROCESSES ABOVE THE FLOOR"
+        opacity: root.busy ? root.samplingPulse : 1
         color: root.popupDim
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall

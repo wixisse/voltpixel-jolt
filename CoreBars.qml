@@ -51,6 +51,9 @@ Item {
             : 0
           radius: 0
           color: root.color
+
+          Behavior on height { NumberAnimation { duration: 380; easing.type: Easing.OutCubic } }
+          Behavior on color { ColorAnimation { duration: 260 } }
         }
       }
     }
