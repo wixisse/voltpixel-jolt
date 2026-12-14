@@ -5,7 +5,7 @@ energy readout behind it: level, charging, power draw, runtime, drain rate,
 voltage, temperature, health, cycles, CPU load per core, memory, load history
 and the processes using the most energy.
 
-![Volt Pixel panel](docs/preview.png)
+![Volt Pixel panel](preview.png)
 
 ## Install
 
