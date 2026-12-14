@@ -38,13 +38,18 @@ omarchy plugin remove io.github.voltpixel.joltpixel
 ## What it does
 
 - Four-cell battery in the bar with the level beside it: green, amber, orange
-  and the theme's urgent colour as the charge drops.
+  and the theme's urgent colour as the charge drops. A pixel bolt appears beside
+  the percentage while charging and turns into a plug with its cord once the
+  battery is full or has stopped at its charge limit.
 - Click the widget for the pixel readout: voltage, cycles, health, power draw,
   runtime estimate and drain rate.
 - CPU per-core meter with frequency, package temperature and load averages.
 - Memory use, load history graph and the processes with the biggest energy
   impact.
 - Power-profile switching between saver, balanced and performance.
+- A charge-limit control (80% cap, full, or a one-time top-up) shown only on
+  laptops whose firmware exposes a battery threshold through UPower, via
+  Omarchy's `omarchy-battery-limit` helper.
 - Values stream while the panel is open — core stats roughly once a second and
   the process list on the configurable interval — easing toward each new
   reading instead of jumping on a slow timer.

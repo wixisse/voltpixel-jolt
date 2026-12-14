@@ -44,6 +44,11 @@ Panel {
   property int capacity: 0
   property string batteryStatus: ""
   property string activeProfile: ""
+  property bool chargeLimitSupported: false
+  property string chargeLimitState: ""
+  property int chargeLimitEnd: 0
+  property bool chargeLimitBusy: false
+  property string chargeLimitError: ""
 
   // ---- animated readouts ------------------------------------------------
   //
@@ -86,6 +91,12 @@ Panel {
   readonly property var cores: cpu.per_core || ([])
   readonly property bool charging: batteryStatus === "Charging" || batteryStatus === "Full"
     || battery.charging === true
+  readonly property bool plugged: battery.adapter ? battery.adapter.online === true : charging
+  readonly property bool full: percent >= 100 || batteryStatus === "Full"
+    || String(battery.status || "").toLowerCase() === "full"
+    // Plugged in but no longer taking charge: the battery has reached its
+    // maximum, whether that is 100% or a lower charge limit.
+    || (root.plugged && batteryStatus === "Not charging")
   readonly property int percent: capacity > 0 ? capacity : Math.round(Number(battery.percent) || 0)
   readonly property bool critical: percent <= 10 && !charging
   readonly property color levelColor: percent <= 15 ? danger : foreground
@@ -128,6 +139,43 @@ Panel {
     if (activeProfile === "balanced") return "BALANCED"
     if (activeProfile === "performance") return "PERFORMANCE"
     return "-"
+  }
+
+  readonly property string chargeLimitLabel: {
+    if (chargeLimitState === "on")
+      return chargeLimitEnd > 0 && chargeLimitEnd < 100
+        ? "CAP AT " + chargeLimitEnd + "%" : "CAPPED"
+    if (chargeLimitState === "once") return "TOP UP ONCE"
+    if (chargeLimitState === "mixed") return "PARTIAL"
+    if (chargeLimitState === "off") return "FULL"
+    return "-"
+  }
+
+  function readChargeLimit() {
+    if (chargeLimitReader.running) return
+    chargeLimitReader.running = true
+  }
+
+  function setChargeLimit(action) {
+    if (action === "" || chargeLimitBusy) return
+    chargeLimitBusy = true
+    chargeLimitError = ""
+    chargeLimitWriter.command = ["omarchy-battery-limit", action]
+    chargeLimitWriter.running = true
+  }
+
+  function ingestChargeLimit(text) {
+    var fields = ({})
+    var lines = String(text || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var tab = lines[i].indexOf("\t")
+      if (tab < 0) continue
+      fields[lines[i].slice(0, tab).trim()] = lines[i].slice(tab + 1).trim()
+    }
+    var supported = fields.supported === "1"
+    chargeLimitSupported = supported
+    chargeLimitState = fields.state || (supported ? "off" : "unsupported")
+    chargeLimitEnd = Number(fields.end) || 0
   }
 
   function readProfile() {
@@ -203,13 +251,17 @@ Panel {
     if (opened) {
       refresh()
       readProfile()
+      readChargeLimit()
     } else {
       engine.running = false
       busy = false
     }
   }
 
-  Component.onCompleted: readProfile()
+  Component.onCompleted: {
+    readProfile()
+    readChargeLimit()
+  }
 
   // ---- bar ---------------------------------------------------------------
 
@@ -254,19 +306,33 @@ Panel {
     columns: root.vertical ? 1 : 2
     spacing: Style.space(5)
 
-    Text {
-      visible: root.showPercentage
-      width: visible ? implicitWidth : 0
+    Row {
       height: 16
-      verticalAlignment: Text.AlignVCenter
-      textFormat: Text.PlainText
-      text: root.percent + "%"
-      color: root.levelTint
-      font.family: root.fontFamily
-      font.pixelSize: Style.bar.iconFont
-      renderType: Text.NativeRendering
+      spacing: Style.space(4)
 
-      Behavior on color { ColorAnimation { duration: 260 } }
+      Text {
+        visible: root.showPercentage
+        width: visible ? implicitWidth : 0
+        height: 16
+        verticalAlignment: Text.AlignVCenter
+        textFormat: Text.PlainText
+        text: root.percent + "%"
+        color: root.levelTint
+        font.family: root.fontFamily
+        font.pixelSize: Style.bar.iconFont
+        renderType: Text.NativeRendering
+
+        Behavior on color { ColorAnimation { duration: 260 } }
+      }
+
+      ChargeMark {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.charging || root.full
+        charging: root.charging
+        full: root.full
+        boltColor: root.levelTint
+        cordColor: root.levelTint
+      }
     }
 
     Item {
@@ -318,11 +384,24 @@ Panel {
           anchors.margins: Style.space(12)
           spacing: Style.space(14)
 
-          PixelText {
-            text: root.percent + "%"
-            pixelSize: 5
-            color: root.levelTint
+          RowLayout {
             Layout.alignment: Qt.AlignVCenter
+            spacing: Style.space(6)
+
+            PixelText {
+              text: root.percent + "%"
+              pixelSize: 5
+              color: root.levelTint
+            }
+
+            ChargeMark {
+              Layout.alignment: Qt.AlignVCenter
+              visible: root.charging || root.full
+              charging: root.charging
+              full: root.full
+              boltColor: root.levelTint
+              cordColor: root.levelTint
+            }
           }
 
           ColumnLayout {
@@ -483,6 +562,80 @@ Panel {
           accent: root.accent
           fontFamily: root.fontFamily
           onPicked: function (profile) { root.setProfile(profile) }
+        }
+      }
+
+      // ---- charge limit ----
+      //
+      // Only devices whose firmware exposes a charge threshold through UPower
+      // report supported=1; everyone else never sees this section.
+      ColumnLayout {
+        Layout.fillWidth: true
+        visible: root.chargeLimitSupported
+        spacing: Style.space(6)
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(8)
+
+          PanelSectionHeader {
+            Layout.fillWidth: true
+            text: "CHARGE LIMIT"
+            foreground: root.popupText
+            fontFamily: root.fontFamily
+          }
+
+          Text {
+            textFormat: Text.PlainText
+            text: root.chargeLimitLabel
+            color: root.chargeLimitError !== "" ? root.danger : root.accent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            font.letterSpacing: 0.6
+          }
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: Style.space(4)
+
+          Repeater {
+            model: [
+              { key: "on", label: "CAP 80%" },
+              { key: "off", label: "FULL" },
+              { key: "once", label: "ONCE" }
+            ]
+
+            Button {
+              required property var modelData
+              Layout.fillWidth: true
+              Layout.preferredWidth: implicitWidth
+              text: modelData.label
+              fontSize: Style.font.caption
+              fontFamily: root.fontFamily
+              foreground: root.popupText
+              accent: root.accent
+              bordered: true
+              active: root.chargeLimitState === String(modelData.key)
+              enabled: !root.chargeLimitBusy
+              horizontalPadding: Style.space(4)
+              verticalPadding: Style.space(7)
+              onClicked: root.setChargeLimit(String(modelData.key))
+            }
+          }
+        }
+
+        Text {
+          Layout.fillWidth: true
+          visible: root.chargeLimitError !== ""
+          textFormat: Text.PlainText
+          text: root.chargeLimitError
+          color: root.danger
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.caption
+          font.bold: true
+          wrapMode: Text.WordWrap
         }
       }
 
@@ -799,5 +952,42 @@ Panel {
     command: ["omarchy-powerprofiles-set", "autodetect", "balanced"]
 
     onExited: root.readProfile()
+  }
+
+  // Omarchy's own battery-limit helper owns the hardware details (UPower's
+  // charge-threshold API, firmware modes and the top-up-once state), so the
+  // widget only asks it what is available and passes the choice through.
+  Process {
+    id: chargeLimitReader
+
+    command: ["omarchy-battery-limit", "status", "--shell"]
+
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.ingestChargeLimit(text)
+    }
+
+    onExited: function (code) {
+      if (code !== 0) {
+        root.chargeLimitSupported = false
+        root.chargeLimitState = "unsupported"
+      }
+    }
+  }
+
+  Process {
+    id: chargeLimitWriter
+
+    command: ["omarchy-battery-limit", "off"]
+
+    onExited: function (code) {
+      root.chargeLimitBusy = false
+      if (code !== 0) {
+        root.chargeLimitError = "Charge limit could not be changed"
+      } else {
+        root.chargeLimitError = ""
+      }
+      root.readChargeLimit()
+    }
   }
 }
