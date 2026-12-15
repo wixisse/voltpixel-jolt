@@ -22,12 +22,6 @@ Or fully non-interactive (accepts the trust prompt and uses the default
 omarchy plugin add https://github.com/wixisse/voltpixel-jolt.git --enable --yes
 ```
 
-Prefer a curl installer? It runs the same command:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/wixisse/voltpixel-jolt/main/install.sh | bash
-```
-
 ## Update and remove
 
 ```bash
