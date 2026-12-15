@@ -34,7 +34,7 @@ omarchy plugin remove io.github.voltpixel.joltpixel
 - Four-cell battery in the bar with the level beside it: green, amber, orange
   and the theme's urgent colour as the charge drops. A pixel bolt appears beside
   the percentage while charging and turns into a plug with its cord once the
-  battery is full or has stopped at its charge limit.
+  battery is plugged in and full or has stopped at its charge limit.
 - Click the widget for the pixel readout: voltage, cycles, health, power draw,
   runtime estimate and drain rate.
 - CPU per-core meter with frequency, package temperature and load averages.

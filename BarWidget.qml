@@ -89,14 +89,18 @@ Panel {
   readonly property var memory: snapshot.memory || ({})
   readonly property var processes: snapshot.processes || ([])
   readonly property var cores: cpu.per_core || ([])
-  readonly property bool charging: batteryStatus === "Charging" || batteryStatus === "Full"
-    || battery.charging === true
-  readonly property bool plugged: battery.adapter ? battery.adapter.online === true : charging
-  readonly property bool full: percent >= 100 || batteryStatus === "Full"
+  // Charging and "full" are physical states only while the adapter is online:
+  // a battery sitting at 100% on battery power is neither charging nor plugged
+  // in, so it gets no charge mark beside the percentage.
+  readonly property bool batteryCharging: batteryStatus === "Charging"
+    || batteryStatus === "Full" || battery.charging === true
+  readonly property bool plugged: battery.adapter ? battery.adapter.online === true : batteryCharging
+  readonly property bool charging: root.plugged && root.batteryCharging
+  readonly property bool full: root.plugged && (percent >= 100 || batteryStatus === "Full"
     || String(battery.status || "").toLowerCase() === "full"
     // Plugged in but no longer taking charge: the battery has reached its
     // maximum, whether that is 100% or a lower charge limit.
-    || (root.plugged && batteryStatus === "Not charging")
+    || batteryStatus === "Not charging")
   readonly property int percent: capacity > 0 ? capacity : Math.round(Number(battery.percent) || 0)
   readonly property bool critical: percent <= 10 && !charging
   readonly property color levelColor: percent <= 15 ? danger : foreground
