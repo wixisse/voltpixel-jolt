@@ -91,16 +91,23 @@ Panel {
   readonly property var cores: cpu.per_core || ([])
   // Charging and "full" are physical states only while the adapter is online:
   // a battery sitting at 100% on battery power is neither charging nor plugged
-  // in, so it gets no charge mark beside the percentage.
-  readonly property bool batteryCharging: batteryStatus === "Charging"
-    || batteryStatus === "Full" || battery.charging === true
-  readonly property bool plugged: battery.adapter ? battery.adapter.online === true : batteryCharging
+  // in, so it gets no charge mark beside the percentage. The state comes from
+  // sysfs first so the bar reacts the moment the cable moves, with the engine's
+  // adapter reading only as a fallback when sysfs says nothing useful.
+  readonly property string batteryState: String(batteryStatus || "").trim().toLowerCase()
+  readonly property bool batteryCharging: batteryState === "charging"
+    || batteryState === "full" || battery.charging === true
+  readonly property bool plugged: {
+    if (batteryState === "discharging") return false
+    if (batteryState === "charging" || batteryState === "full"
+        || batteryState === "not charging") return true
+    return battery.adapter ? battery.adapter.online === true : root.batteryCharging
+  }
   readonly property bool charging: root.plugged && root.batteryCharging
-  readonly property bool full: root.plugged && (percent >= 100 || batteryStatus === "Full"
-    || String(battery.status || "").toLowerCase() === "full"
+  readonly property bool full: root.plugged && (percent >= 100 || batteryState === "full"
     // Plugged in but no longer taking charge: the battery has reached its
     // maximum, whether that is 100% or a lower charge limit.
-    || batteryStatus === "Not charging")
+    || batteryState === "not charging")
   readonly property int percent: capacity > 0 ? capacity : Math.round(Number(battery.percent) || 0)
   readonly property bool critical: percent <= 10 && !charging
   readonly property color levelColor: percent <= 15 ? danger : foreground
@@ -286,7 +293,7 @@ Panel {
     tooltipText: {
       if (root.engineError !== "") return "Volt Pixel - engine error"
       var parts = [root.percent + "%"]
-      if (root.charging) parts.push(root.battery.status === "full" ? "full" : "charging")
+      if (root.charging) parts.push(root.full ? "full" : "charging")
       if (root.battery.hours_left) parts.push(Pixels.duration(root.battery.hours_left) + " left")
       if (root.battery.drain_per_hour) parts.push(Pixels.watts(root.battery.watts) + " - "
         + Number(root.battery.drain_per_hour).toFixed(1) + "%/h")
@@ -888,11 +895,11 @@ Panel {
     onFileChanged: reload()
   }
 
-  // sysfs attributes do not reliably raise inotify events, so the level is
-  // also re-read on a slow timer to keep the bar honest on machines where the
-  // watch never fires.
+  // sysfs attributes do not reliably raise inotify events, and the charger
+  // state has to flip as soon as the cable moves. Two tiny reads a second are
+  // cheaper than a watcher process and keep the bar live on every machine.
   Timer {
-    interval: 30000
+    interval: 1000
     running: true
     repeat: true
     onTriggered: {

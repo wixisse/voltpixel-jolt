@@ -47,6 +47,8 @@ omarchy plugin remove io.github.voltpixel.joltpixel
 - Values stream while the panel is open — core stats roughly once a second and
   the process list on the configurable interval — easing toward each new
   reading instead of jumping on a slow timer.
+- The bar re-reads the battery level and charger state every second, so
+  unplugging changes the mark immediately without opening the panel.
 
 ## Requirements
 
