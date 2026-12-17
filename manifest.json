@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.voltpixel.joltpixel",
   "name": "Volt Pixel",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "author": "Othmane Wadi",
   "license": "MIT",
   "description": "Battery and energy monitor in the bar with a pixel art readout: level, charging, power draw, runtime, drain rate, voltage, temperature, health, cycles, CPU load per core with frequency and temperature, memory, and the processes using the most energy.",

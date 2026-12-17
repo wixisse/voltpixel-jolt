@@ -1,17 +1,19 @@
-# Jolt Pixel engine (Rust)
+# Jolt Pixel engine (optional Rust source)
 
-The native sampler behind `bin/jolt-engine-native`. It has no dependencies
-beyond the Rust standard library and reads only `/sys` and `/proc` (plus
-`upower` when firmware hides the battery power rate). Its JSON output matches
-`bin/jolt-engine.py`.
+This directory holds an optional Rust implementation of the same sampler as
+`bin/jolt-engine`. The plugin ships **no compiled binary and invokes none**:
+the runtime engine is the reviewed source in `bin/jolt-engine`.
 
-The shipped binary is a static x86_64 Linux PIE build. To rebuild it:
+The Rust crate has no dependencies beyond the standard library and reads only
+`/sys` and `/proc` (plus `upower` when firmware hides the battery power rate).
+Its JSON output matches `bin/jolt-engine`.
+
+To build and run it locally for experimentation:
 
 ```bash
 cd engine
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu
-cp target/x86_64-unknown-linux-gnu/release/jolt-engine ../bin/jolt-engine-native
+./target/x86_64-unknown-linux-gnu/release/jolt-engine | python3 -m json.tool
 ```
 
-`bin/jolt-engine` probes the binary with `--probe` before running it and falls
-back to the Python engine if it cannot execute on the machine.
+Any build output stays under the ignored `engine/target/` directory.

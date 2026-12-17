@@ -49,18 +49,13 @@ omarchy plugin remove io.github.voltpixel.joltpixel
   reading instead of jumping on a slow timer.
 - The bar re-reads the battery level and charger state every second, so
   unplugging changes the mark immediately without opening the panel.
-- Native Rust sampler with a Python fallback: the panel's engine uses about
-  1.6 MB resident instead of 15 MB, starts faster and reads each process with
-  one `/proc` file per scan.
 
 ## Requirements
 
 - Omarchy with the shell plugin system (`omarchy plugin ...`).
-- `bin/jolt-engine` runs the bundled x86_64 Rust sampler when it can execute;
-  on other architectures it automatically falls back to `python3` running
-  `bin/jolt-engine.py`. Everything is read from `/sys` and `/proc`; there is
-  no network access. If the laptop firmware hides `current_now`/`power_now`,
-  the engine falls back to UPower's energy rate.
+- `python3` for the sampler in `bin/jolt-engine`. Everything is read from
+  `/sys` and `/proc`; there is no network access. If the laptop firmware hides
+  `current_now`/`power_now`, the engine falls back to UPower's energy rate.
 
 ## Files
 
@@ -71,10 +66,8 @@ omarchy plugin remove io.github.voltpixel.joltpixel
 | `PixelBattery.qml` | Battery gauge in the popup |
 | `CoreBars.qml` | Per-core CPU meter |
 | `PixelGraph.qml` | Load-history graph |
-| `bin/jolt-engine` | Launcher: native sampler when usable, Python fallback |
-| `bin/jolt-engine-native` | Prebuilt static x86_64 Rust sampler |
-| `bin/jolt-engine.py` | Python fallback sampler |
-| `engine/` | Rust source and build instructions |
+| `bin/jolt-engine` | JSON snapshot sampler |
+| `engine/` | Optional Rust source, not bundled or invoked |
 
 ## License
 

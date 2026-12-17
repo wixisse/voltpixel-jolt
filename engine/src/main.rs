@@ -1,4 +1,4 @@
-//! Jolt Pixel engine (native Rust sampler).
+//! Jolt Pixel engine (optional Rust source).
 //!
 //! Prints one JSON snapshot of the machine's energy state on stdout and exits:
 //! battery level, charging state, power draw, voltage, runtime estimate, drain
@@ -10,8 +10,8 @@
 //! never touches the network. `--watch` keeps printing a snapshot every N
 //! seconds and `--process-interval` throttles the more expensive /proc scan.
 //!
-//! Mirrors bin/jolt-engine.py; the Python engine stays as a fallback for
-//! machines where the bundled binary cannot run.
+//! Mirrors the shipped bin/jolt-engine sampler. This crate is source only:
+//! the plugin ships no compiled binary and does not invoke one.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -1147,9 +1147,6 @@ fn snapshot(previous_processes: &[ProcRow], scan_processes: bool) -> Snapshot {
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.iter().skip(1).any(|a| a == "--probe") {
-        return;
-    }
 
     let mut watch = false;
     let mut interval: i64 = 5;
